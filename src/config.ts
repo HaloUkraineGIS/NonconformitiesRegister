@@ -4,7 +4,6 @@ export const CONFIG = {
   clientId: 'WZ6ivRYEA9b82tvQ',
   layerUrl:
     'https://gis-services.htgoims.org/arcgis/rest/services/ukraine/ukr_nonconformities_register/FeatureServer/0',
-  /** Portal item feature service (submission_url у XLSForm) */
-  serviceItemId: '3a340cc3f1534e2eb6601f92c4fd3cdb',
-  staffFile: 'ukr_staff_list.csv',
+  /** Portal item ukr_staff_list.csv, оновлюється щодня */
+  staffItemId: 'c978a0abf6764d6e8b99914563ec0283',
 };

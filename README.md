@@ -18,8 +18,8 @@
 - `https://haloukrainegis.github.io/NonconformitiesRegister/`
 - `http://localhost:5173/NonconformitiesRegister/`
 
-Користувачам потрібен доступ до feature service (читання та додавання) і до пов’язаної форми Survey123
-(з неї читається список працівників).
+Користувачам потрібен доступ до feature service (читання, додавання та редагування) і до файлу
+`ukr_staff_list.csv` на порталі (список працівників завантажується при кожному запуску).
 
 ## Публікація
 

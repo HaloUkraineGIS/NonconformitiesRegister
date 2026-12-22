@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import type { Api } from './api';
 import Modal from './Modal';
-import { AUTHORITIES, RESULTS, SEVERITIES, todayIso, type Entry, type Staff } from './types';
+import { AUTHORITIES, RESULTS, SEVERITIES, todayIso, type Entry, type Row, type Staff } from './types';
 
 const BLANK: Entry = {
   nonconformity_code: '',
@@ -30,16 +30,26 @@ function makeCode(date: string, used: Set<string>) {
   return code;
 }
 
-export default function RecordForm({ api, staff, staffError, usedCodes, onClose, onSaved }: {
+export default function RecordForm({ api, row, staff, staffError, usedCodes, onClose, onSaved }: {
   api: Api;
+  /** запис, який редагують; без нього створюється новий */
+  row?: Row;
   staff: Staff[];
   staffError: string;
   usedCodes: Set<string>;
   onClose: () => void;
   onSaved: (code: string) => void;
 }) {
-  const [entry, setEntry] = useState(BLANK);
-  const [names, setNames] = useState({ responsible: '', assessor: '' });
+  const [initial] = useState<Entry>(() => {
+    if (!row) return BLANK;
+    const { id: _id, ...values } = row;
+    return values;
+  });
+  const [entry, setEntry] = useState(initial);
+  const [names, setNames] = useState({
+    responsible: initial.corrective_action_resp_nm,
+    assessor: initial.effectiveness_assessed_nm,
+  });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
@@ -67,7 +77,7 @@ export default function RecordForm({ api, staff, staffError, usedCodes, onClose,
           value={names[field]}
           onChange={(e) => {
             const typed = e.target.value;
-            const found = staff.find((s) => s.name === typed);
+            const found = staff.find((s) => s.label === typed);
             e.target.setCustomValidity(found ? '' : 'Оберіть особу зі списку');
             setNames((n) => ({ ...n, [field]: typed }));
             setEntry((v) => ({ ...v, [codeKey]: found?.code ?? '', [nameKey]: found?.name ?? '' }));
@@ -78,7 +88,7 @@ export default function RecordForm({ api, staff, staffError, usedCodes, onClose,
   }
 
   function close() {
-    const dirty = Object.values(entry).some(Boolean);
+    const dirty = JSON.stringify(entry) !== JSON.stringify(initial);
     if (!dirty || window.confirm('Закрити форму? Введені дані буде втрачено.')) onClose();
   }
 
@@ -86,14 +96,15 @@ export default function RecordForm({ api, staff, staffError, usedCodes, onClose,
     e.preventDefault();
     setSaving(true);
     setError('');
-    const code = makeCode(entry.detection_date, usedCodes);
+    const code = initial.nonconformity_code || makeCode(entry.detection_date, usedCodes);
     const trimmed = Object.fromEntries(
       Object.entries(entry).map(([k, v]) => [k, v.trim()]),
     ) as unknown as Entry;
     const blank = Object.entries(trimmed).some(([k, v]) => k !== 'nonconformity_code' && !v);
     try {
       if (blank) throw new Error('Заповніть усі поля: пробіли не вважаються текстом.');
-      await api.create({ ...trimmed, nonconformity_code: code });
+      const values = { ...trimmed, nonconformity_code: code };
+      await (row ? api.update(row, values) : api.create(values));
       onSaved(code);
     } catch (err) {
       setError(`Запис не збережено. ${(err as Error).message}`);
@@ -102,12 +113,12 @@ export default function RecordForm({ api, staff, staffError, usedCodes, onClose,
   }
 
   return (
-    <Modal title="Новий запис" onClose={close}>
+    <Modal title={row ? `Редагування ${initial.nonconformity_code}` : 'Новий запис'} onClose={close}>
       <form onSubmit={submit}>
         <datalist id="staff">
-          {staff.map((s) => <option key={s.code} value={s.name} />)}
+          {staff.map((s) => <option key={s.code} value={s.label} />)}
         </datalist>
-        {staffError && <p className="alert">Список працівників із форми недоступний, показано осіб із наявних записів. {staffError}</p>}
+        {staffError && <p className="alert">Список працівників з порталу недоступний, показано осіб із наявних записів. {staffError}</p>}
 
         <fieldset>
           <legend>Виявлення</legend>
@@ -116,6 +127,9 @@ export default function RecordForm({ api, staff, staffError, usedCodes, onClose,
             <select {...bind('detected_by_organisation')}>
               <option value="">Оберіть орган</option>
               {AUTHORITIES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+              {initial.detected_by_organisation && !AUTHORITIES.some(([v]) => v === initial.detected_by_organisation) && (
+                <option>{initial.detected_by_organisation}</option>
+              )}
             </select>
           </label>
           <label className="wide">
@@ -124,7 +138,7 @@ export default function RecordForm({ api, staff, staffError, usedCodes, onClose,
           </label>
           <label>
             Дата виявлення
-            <input type="date" max={todayIso()} {...bind('detection_date')} />
+            <input type="date" max={[todayIso(), initial.detection_date].sort()[1]} {...bind('detection_date')} />
           </label>
           <div className="choice wide" role="radiogroup" aria-label="Важливість невідповідності">
             <span>Важливість невідповідності</span>
@@ -183,7 +197,7 @@ export default function RecordForm({ api, staff, staffError, usedCodes, onClose,
         {error && <p className="alert" role="alert">{error}</p>}
         <div className="form-foot">
           <button className="btn btn-primary" disabled={saving}>
-            {saving ? 'Зберігається…' : 'Зберегти запис'}
+            {saving ? 'Зберігається…' : row ? 'Зберегти зміни' : 'Зберегти запис'}
           </button>
           <button type="button" className="btn" onClick={close}>Скасувати</button>
         </div>

@@ -131,6 +131,7 @@ legend { font-size: 1.2rem; font-weight: 700; padding: 0 0 .4rem; margin-bottom:
 .choice input { width: auto; accent-color: var(--action); }
 .form-foot { display: flex; gap: .5rem; }
 
+.details-actions { margin-bottom: 1.5rem; }
 .details section { margin-bottom: 2rem; }
 .details h3 { padding-bottom: .4rem; border-bottom: 2px solid var(--ink); }
 .details dl { margin: 0; }

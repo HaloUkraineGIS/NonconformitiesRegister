@@ -51,7 +51,8 @@ export default function Register({ api }: { api: Api }) {
   const [sort, setSort] = useState<{ key: keyof Row; dir: 1 | -1 }>({ key: 'detection_date', dir: -1 });
   const [limit, setLimit] = useState(PAGE);
   const [open, setOpen] = useState<Row | null>(null);
-  const [creating, setCreating] = useState(false);
+  /** null: форма закрита; 'new': новий запис; Row: редагування */
+  const [form, setForm] = useState<Row | 'new' | null>(null);
   const [exporting, setExporting] = useState(false);
 
   const reload = useCallback(async () => {
@@ -95,7 +96,7 @@ export default function Register({ api }: { api: Api }) {
             [r.effectiveness_assessed_by, r.effectiveness_assessed_nm],
           ]).filter(([code, name]) => code && name) as [string, string][],
         ),
-      ].map(([code, name]) => ({ code, name }));
+      ].map(([code, name]) => ({ code, name, label: name }));
 
   async function download(list: Row[]) {
     setExporting(true);
@@ -124,7 +125,7 @@ export default function Register({ api }: { api: Api }) {
           <button className="btn" disabled={exporting || !shown.length} onClick={() => download(shown)}>
             {exporting ? 'Готується файл…' : `Експортувати в Excel (${shown.length})`}
           </button>
-          <button className="btn btn-primary" disabled={!rows} onClick={() => setCreating(true)}>
+          <button className="btn btn-primary" disabled={!rows} onClick={() => setForm('new')}>
             Новий запис
           </button>
         </div>
@@ -250,20 +251,26 @@ export default function Register({ api }: { api: Api }) {
 
       {open && (
         <Modal title={open.nonconformity_code || `Запис № ${open.id}`} onClose={() => setOpen(null)}>
+          <div className="details-actions">
+            <button className="btn btn-primary" onClick={() => { setForm(open); setOpen(null); }}>
+              Редагувати
+            </button>
+          </div>
           <Details row={open} />
         </Modal>
       )}
-      {creating && (
+      {form && (
         <RecordForm
           api={api}
+          row={form === 'new' ? undefined : form}
           staff={staffOptions}
           staffError={staff.length ? '' : staffError}
           usedCodes={new Set(all.map((r) => r.nonconformity_code))}
-          onClose={() => setCreating(false)}
+          onClose={() => setForm(null)}
           onSaved={(code) => {
-            setCreating(false);
-            setNotice(`Запис ${code} збережено.`);
-            setFilters(EMPTY);
+            setNotice(form === 'new' ? `Запис ${code} збережено.` : `Зміни в записі ${code} збережено.`);
+            if (form === 'new') setFilters(EMPTY);
+            setForm(null);
             void reload();
           }}
         />

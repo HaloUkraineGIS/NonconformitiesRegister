@@ -1,4 +1,4 @@
-import { request, type ArcGISIdentityManager } from '@esri/arcgis-rest-request';
+import { rawRequest, request, type ArcGISIdentityManager } from '@esri/arcgis-rest-request';
 import { CONFIG } from './config';
 import type { Entry, Row, Staff } from './types';
 
@@ -6,6 +6,7 @@ export interface Api {
   userName: string;
   list(): Promise<Row[]>;
   create(entry: Entry): Promise<void>;
+  update(row: Row, entry: Entry): Promise<void>;
   staff(): Promise<Staff[]>;
 }
 
@@ -38,7 +39,7 @@ const ENTRY_KEYS: (keyof Entry)[] = [
 
 export async function createApi(authentication: ArcGISIdentityManager): Promise<Api> {
   const get = (url: string, params: object = {}) =>
-    request(url, { authentication, httpMethod: 'GET', params }) as Promise<any>;
+    request(url, { authentication, fetchOptions: { method: 'GET' }, params }) as Promise<any>;
 
   const [layer, user] = await Promise.all([
     get(CONFIG.layerUrl),
@@ -79,57 +80,79 @@ export async function createApi(authentication: ArcGISIdentityManager): Promise<
     }
   }
 
+  /** Значення поля у форматі, якого чекає сервіс. */
+  function encode(key: keyof Entry, value: string) {
+    const isEpoch = DATE_KEYS.includes(key) && byName.get(key)!.type === 'esriFieldTypeDate';
+    return isEpoch ? toEpoch(value) : value;
+  }
+
+  async function write(operation: 'add' | 'update', attributes: Record<string, unknown>) {
+    const response: any = await request(`${CONFIG.layerUrl}/${operation}Features`, {
+      authentication,
+      params: { features: [{ attributes }] },
+    });
+    const result = response[`${operation}Results`]?.[0];
+    if (!result?.success) {
+      throw new Error(result?.error?.description ?? 'Сервіс не прийняв запис');
+    }
+  }
+
   async function create(entry: Entry) {
     const attributes: Record<string, unknown> = {};
     const put = (key: string, value: unknown) => {
       const field = byName.get(key);
       if (field) attributes[field.name] = value;
     };
-    for (const key of ENTRY_KEYS) {
-      const isDate = DATE_KEYS.includes(key);
-      const epoch = isDate && byName.get(key)!.type === 'esriFieldTypeDate';
-      put(key, epoch ? toEpoch(entry[key]) : entry[key]);
-    }
+    for (const key of ENTRY_KEYS) put(key, encode(key, entry[key]));
     // приховані поля форми Survey123
     put('user_name', authentication.username);
     put('entry_time', Date.now());
     put('form_name', 'register_nonconformities');
-
-    const response: any = await request(`${CONFIG.layerUrl}/addFeatures`, {
-      authentication,
-      params: { features: [{ attributes }] },
-    });
-    const result = response.addResults?.[0];
-    if (!result?.success) {
-      throw new Error(result?.error?.description ?? 'Сервіс не прийняв запис');
-    }
+    await write('add', attributes);
   }
 
+  /** Надсилає лише змінені поля: автор, час створення та решта даних не чіпаються. */
+  async function update(row: Row, entry: Entry) {
+    const changed = ENTRY_KEYS.filter((key) => entry[key] !== row[key]);
+    if (!changed.length) return;
+    const attributes: Record<string, unknown> = { [oidField]: row.id };
+    for (const key of changed) attributes[byName.get(key)!.name] = encode(key, entry[key]);
+    await write('update', attributes);
+  }
+
+  /** Щоразу завантажує актуальний список з порталу. */
   async function staff(): Promise<Staff[]> {
-    const related = await get(
-      `${CONFIG.portal}/content/items/${CONFIG.serviceItemId}/relatedItems`,
-      { relationshipType: 'Survey2Service', direction: 'reverse' },
-    );
-    const form = related.relatedItems?.find((i: { type: string }) => i.type === 'Form');
-    if (!form) throw new Error('Не знайдено форму Survey123, пов’язану з сервісом');
-    const response = (await request(`${CONFIG.portal}/content/items/${form.id}/data`, {
+    const response = await rawRequest(`${CONFIG.portal}/content/items/${CONFIG.staffItemId}/data`, {
       authentication,
-      httpMethod: 'GET',
-      rawResponse: true,
-    })) as unknown as Response;
-    const { default: JSZip } = await import('jszip');
-    const zip = await JSZip.loadAsync(await response.arrayBuffer());
-    const file = zip.file(new RegExp(`${CONFIG.staffFile.replace('.', '\\.')}$`, 'i'))[0];
-    if (!file) throw new Error(`У формі немає файлу ${CONFIG.staffFile}`);
-    return parseStaff(await file.async('string'));
+      fetchOptions: { method: 'GET' },
+      params: { nocache: Date.now() },
+    });
+    const text = decode(await response.arrayBuffer());
+    // помилки портал повертає у JSON зі статусом 200
+    if (text.startsWith('{')) throw new Error(JSON.parse(text).error?.message ?? 'Файл працівників недоступний');
+    const list = parseStaff(text);
+    if (!list.length) {
+      throw new Error(`У файлі працівників не знайдено стовпець name. Початок файлу: ${text.slice(0, 120)}`);
+    }
+    return list;
   }
 
   return {
     userName: user.fullName || authentication.username,
     list,
     create,
+    update,
     staff,
   };
+}
+
+/** CSV з Excel часто зберігають у Windows-1251, а не в UTF-8. */
+function decode(buffer: ArrayBuffer) {
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(buffer);
+  } catch {
+    return new TextDecoder('windows-1251').decode(buffer);
+  }
 }
 
 export function parseStaff(csv: string): Staff[] {
@@ -158,10 +181,24 @@ export function parseStaff(csv: string): Staff[] {
   const code = header.indexOf('name');
   const full = header.indexOf('full_name_uk');
   const label = header.indexOf('label');
+  const position = header.indexOf('position');
+  const status = header.indexOf('status');
   if (code < 0) return [];
-  return rows
+  const people = rows
     .slice(1)
-    .map((r) => ({ code: r[code], name: r[full] || r[label] || r[code] }))
-    .filter((s) => s.code)
-    .sort((a, b) => a.name.localeCompare(b.name, 'uk'));
+    .filter((r) => r[code])
+    .map((r) => ({
+      code: r[code],
+      name: r[full] || r[label] || r[code],
+      position: r[position] ?? '',
+      left: r[status] === 'left',
+    }));
+  const seen = new Map<string, number>();
+  for (const p of people) seen.set(p.name, (seen.get(p.name) ?? 0) + 1);
+  return people
+    .map((p) => {
+      const details = seen.get(p.name)! > 1 ? ` (${[p.position, p.code].filter(Boolean).join(', ')})` : '';
+      return { code: p.code, name: p.name, label: p.name + details + (p.left ? ', звільнений' : '') };
+    })
+    .sort((a, b) => a.label.localeCompare(b.label, 'uk'));
 }

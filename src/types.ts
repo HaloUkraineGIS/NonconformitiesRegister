@@ -23,7 +23,10 @@ export interface Row extends Entry {
 
 export interface Staff {
   code: string;
+  /** повне ім'я, яке зберігається в записі */
   name: string;
+  /** підпис у списку: унікальний навіть для тезок */
+  label: string;
 }
 
 export const AUTHORITIES = [

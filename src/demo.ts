@@ -3,7 +3,7 @@ import type { Api } from './api';
 import { AUTHORITIES, RESULTS, SEVERITIES, type Row, type Staff } from './types';
 
 const staff: Staff[] = ['Тестовий Працівник А', 'Тестовий Працівник Б', 'Тестовий Працівник В'].map(
-  (name, i) => ({ code: `demo${i + 1}`, name }),
+  (name, i) => ({ code: `demo${i + 1}`, name, label: name }),
 );
 
 const texts = [
@@ -41,5 +41,6 @@ export const demoApi: Api = {
   userName: 'Демо-користувач',
   list: async () => [...rows],
   create: async (entry) => void rows.push({ ...entry, id: rows.length + 1 }),
+  update: async (row, entry) => void rows.splice(rows.findIndex((r) => r.id === row.id), 1, { ...entry, id: row.id }),
   staff: async () => staff,
 };
