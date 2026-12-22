@@ -133,6 +133,7 @@ td:first-child { border-left: .45rem solid var(--mark); white-space: nowrap; fon
 fieldset { border: 0; padding: 0; margin: 0 0 2rem; display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
 legend { font-size: 1.2rem; font-weight: 700; padding: 0 0 .4rem; margin-bottom: 1rem; width: 100%; border-bottom: 1px solid var(--line); }
 .wide { grid-column: 1 / -1; }
+.hint { margin: -.5rem 0 0; color: var(--muted); font-size: .87rem; }
 .choice { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; align-items: center; }
 .choice > span { width: 100%; font-size: .87rem; color: var(--muted); }
 .choice label { flex-direction: row; align-items: center; gap: .4rem; font-size: 1rem; color: var(--ink); }

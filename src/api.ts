@@ -83,6 +83,7 @@ export async function createApi(authentication: ArcGISIdentityManager): Promise<
   /** Значення поля у форматі, якого чекає сервіс. */
   function encode(key: keyof Entry, value: string) {
     const isEpoch = DATE_KEYS.includes(key) && byName.get(key)!.type === 'esriFieldTypeDate';
+    if (!value) return null;
     return isEpoch ? toEpoch(value) : value;
   }
 

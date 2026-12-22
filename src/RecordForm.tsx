@@ -22,6 +22,12 @@ const BLANK: Entry = {
   corrective_action_result: '',
 };
 
+/** Аналіз і коригувальну дію можна заповнити пізніше, редагуючи запис. */
+const OPTIONAL: (keyof Entry)[] = [
+  'root_cause_analysis', 'corrective_action', 'corrective_action_date',
+  'corrective_action_responsible', 'corrective_action_resp_nm',
+];
+
 /** RN-ддммрррр-N, як у формі Survey123 */
 function makeCode(date: string, used: Set<string>) {
   const stamp = date.split('-').reverse().join('');
@@ -52,7 +58,7 @@ export default function RecordForm({ api, row, staff, staffError, usedCodes, onC
 
   const bind = (key: keyof Entry) => ({
     name: key,
-    required: true,
+    required: !OPTIONAL.includes(key),
     value: entry[key],
     onChange: (e: { target: { value: string } }) => setEntry((v) => ({ ...v, [key]: e.target.value })),
   });
@@ -65,7 +71,7 @@ export default function RecordForm({ api, row, staff, staffError, usedCodes, onC
     return (
       <Combobox
         label={label}
-        required
+        required={!OPTIONAL.includes(codeKey)}
         placeholder="Почніть вводити прізвище"
         options={staff.map((s) => ({ value: s.code, label: s.label }))}
         value={entry[codeKey]}
@@ -91,9 +97,11 @@ export default function RecordForm({ api, row, staff, staffError, usedCodes, onC
     const trimmed = Object.fromEntries(
       Object.entries(entry).map(([k, v]) => [k, v.trim()]),
     ) as unknown as Entry;
-    const blank = Object.entries(trimmed).some(([k, v]) => k !== 'nonconformity_code' && !v);
+    const blank = Object.entries(trimmed).some(
+      ([k, v]) => k !== 'nonconformity_code' && !OPTIONAL.includes(k as keyof Entry) && !v,
+    );
     try {
-      if (blank) throw new Error('Заповніть усі поля: пробіли не вважаються текстом.');
+      if (blank) throw new Error('Заповніть обов’язкові поля: пробіли не вважаються текстом.');
       const values = { ...trimmed, nonconformity_code: code };
       await (row ? api.update(row, values) : api.create(values));
       onSaved(code);
@@ -147,6 +155,7 @@ export default function RecordForm({ api, row, staff, staffError, usedCodes, onC
 
         <fieldset>
           <legend>Аналіз і коригувальна дія</legend>
+          <p className="hint wide">Необов’язково: можна заповнити пізніше.</p>
           <label className="wide">
             Аналіз причин виникнення
             <textarea rows={4} maxLength={2000} {...bind('root_cause_analysis')} />
