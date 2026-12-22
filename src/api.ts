@@ -181,24 +181,18 @@ export function parseStaff(csv: string): Staff[] {
   const code = header.indexOf('name');
   const full = header.indexOf('full_name_uk');
   const label = header.indexOf('label');
-  const position = header.indexOf('position');
-  const status = header.indexOf('status');
   if (code < 0) return [];
   const people = rows
     .slice(1)
     .filter((r) => r[code])
-    .map((r) => ({
-      code: r[code],
-      name: r[full] || r[label] || r[code],
-      position: r[position] ?? '',
-      left: r[status] === 'left',
-    }));
+    .map((r) => {
+      const name = r[full] || r[label] || r[code];
+      // name зберігається в записі, label лише показується у списках
+      return { code: r[code], name, label: r[label] || name };
+    });
   const seen = new Map<string, number>();
-  for (const p of people) seen.set(p.name, (seen.get(p.name) ?? 0) + 1);
+  for (const p of people) seen.set(p.label, (seen.get(p.label) ?? 0) + 1);
   return people
-    .map((p) => {
-      const details = seen.get(p.name)! > 1 ? ` (${[p.position, p.code].filter(Boolean).join(', ')})` : '';
-      return { code: p.code, name: p.name, label: p.name + details + (p.left ? ', звільнений' : '') };
-    })
+    .map((p) => (seen.get(p.label)! > 1 ? { ...p, label: `${p.label} (${p.code})` } : p))
     .sort((a, b) => a.label.localeCompare(b.label, 'uk'));
 }

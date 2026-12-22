@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Api } from './api';
+import Combobox from './Combobox';
 import { exportToExcel } from './export';
 import Modal from './Modal';
 import RecordForm from './RecordForm';
@@ -11,7 +12,7 @@ import {
 const EMPTY = { text: '', severity: '', result: '', authority: '', person: '', from: '', to: '' };
 type Filters = typeof EMPTY;
 
-const PAGE = 50;
+const PAGE_SIZES = [25, 50, 100];
 
 const COLUMNS: { key: keyof Row; title: string }[] = [
   { key: 'detection_date', title: 'Виявлено' },
@@ -30,7 +31,7 @@ function matches(r: Row, f: Filters) {
   if (f.severity && r.nonconformity_severity !== f.severity) return false;
   if (f.result && r.corrective_action_result !== f.result) return false;
   if (f.authority && r.detected_by_organisation !== f.authority) return false;
-  if (f.person && r.corrective_action_resp_nm !== f.person) return false;
+  if (f.person && r.corrective_action_responsible !== f.person) return false;
   if (f.from && r.detection_date < f.from) return false;
   if (f.to && r.detection_date > f.to) return false;
   if (!f.text) return true;
@@ -49,7 +50,9 @@ export default function Register({ api }: { api: Api }) {
   const [notice, setNotice] = useState('');
   const [filters, setFilters] = useState<Filters>(EMPTY);
   const [sort, setSort] = useState<{ key: keyof Row; dir: 1 | -1 }>({ key: 'detection_date', dir: -1 });
-  const [limit, setLimit] = useState(PAGE);
+  const [page, setPage] = useState(0);
+  const [pageSize, setPageSize] = useState(PAGE_SIZES[0]);
+  const tableRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState<Row | null>(null);
   /** null: форма закрита; 'new': новий запис; Row: редагування */
   const [form, setForm] = useState<Row | 'new' | null>(null);
@@ -71,7 +74,7 @@ export default function Register({ api }: { api: Api }) {
 
   const set = (patch: Partial<Filters>) => {
     setFilters((f) => ({ ...f, ...patch }));
-    setLimit(PAGE);
+    setPage(0);
   };
 
   const all = rows ?? [];
@@ -83,10 +86,7 @@ export default function Register({ api }: { api: Api }) {
     [rows, filters, sort],
   );
   const filtered = Object.values(filters).some(Boolean);
-  const people = [...new Set(all.map((r) => r.corrective_action_resp_nm).filter(Boolean))].sort(
-    (a, b) => a.localeCompare(b, 'uk'),
-  );
-  // список осіб: з форми Survey123, а якщо він недоступний — з наявних записів
+  // список осіб: з файлу на порталі, а якщо він недоступний — з наявних записів
   const staffOptions = staff.length
     ? staff
     : [
@@ -97,6 +97,25 @@ export default function Register({ api }: { api: Api }) {
           ]).filter(([code, name]) => code && name) as [string, string][],
         ),
       ].map(([code, name]) => ({ code, name, label: name }));
+
+  // у фільтрі лише ті, хто є в записах, з підписом із файлу працівників
+  const labels = new Map(staff.map((s) => [s.code, s.label]));
+  const people = [
+    ...new Map(
+      all
+        .filter((r) => r.corrective_action_responsible)
+        .map((r) => [r.corrective_action_responsible, r.corrective_action_resp_nm]),
+    ),
+  ]
+    .map(([value, name]) => ({ value, label: labels.get(value) ?? name ?? value }))
+    .sort((a, b) => a.label.localeCompare(b.label, 'uk'));
+
+  const pages = Math.max(1, Math.ceil(shown.length / pageSize));
+  const current = Math.min(page, pages - 1);
+  const visible = shown.slice(current * pageSize, (current + 1) * pageSize);
+  useEffect(() => {
+    tableRef.current?.scrollTo(0, 0);
+  }, [current, pageSize, sort, filters]);
 
   async function download(list: Row[]) {
     setExporting(true);
@@ -113,7 +132,7 @@ export default function Register({ api }: { api: Api }) {
   const count = (pick: (r: Row) => boolean) => all.filter(pick).length;
 
   return (
-    <main className="page">
+    <main className="page register">
       <div className="heading">
         <h1>Книга реєстрації</h1>
         <div className="actions">
@@ -174,13 +193,8 @@ export default function Register({ api }: { api: Api }) {
             {AUTHORITIES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
           </select>
         </label>
-        <label>
-          Відповідальна особа
-          <select value={filters.person} onChange={(e) => set({ person: e.target.value })}>
-            <option value="">Усі</option>
-            {people.map((p) => <option key={p}>{p}</option>)}
-          </select>
-        </label>
+        <Combobox label="Відповідальна особа" placeholder="Усі" options={people}
+          value={filters.person} onChange={(person) => set({ person })} />
         <label>
           Результат
           <select value={filters.result} onChange={(e) => set({ result: e.target.value })}>
@@ -205,14 +219,15 @@ export default function Register({ api }: { api: Api }) {
           {filtered ? 'За цими фільтрами записів немає. Змініть або скиньте фільтри.' : 'У реєстрі ще немає записів.'}
         </p>
       ) : (
-        <div className="table-wrap">
+        <>
+        <div className="table-wrap" ref={tableRef}>
           <table>
             <thead>
               <tr>
                 {COLUMNS.map((c) => (
                   <th key={c.key} className={`col-${c.key}`}
                     aria-sort={sort.key === c.key ? (sort.dir === 1 ? 'ascending' : 'descending') : undefined}>
-                    <button onClick={() => setSort({ key: c.key, dir: sort.key === c.key && sort.dir === 1 ? -1 : 1 })}>
+                    <button onClick={() => { setSort({ key: c.key, dir: sort.key === c.key && sort.dir === 1 ? -1 : 1 }); setPage(0); }}>
                       {c.title}
                     </button>
                   </th>
@@ -220,7 +235,7 @@ export default function Register({ api }: { api: Api }) {
               </tr>
             </thead>
             <tbody>
-              {shown.slice(0, limit).map((r) => (
+              {visible.map((r) => (
                 <tr key={r.id} className={severityClass(r.nonconformity_severity)} onClick={() => setOpen(r)}>
                   <td data-title="Виявлено">{formatDate(r.detection_date)}</td>
                   <td data-title="Код">
@@ -241,12 +256,26 @@ export default function Register({ api }: { api: Api }) {
               ))}
             </tbody>
           </table>
-          {shown.length > limit && (
-            <button className="btn more" onClick={() => setLimit(limit + PAGE)}>
-              Показати ще ({shown.length - limit})
-            </button>
-          )}
         </div>
+        <nav className="pager" aria-label="Сторінки таблиці">
+          <span>
+            {current * pageSize + 1}–{current * pageSize + visible.length} з {shown.length}
+          </span>
+          <label>
+            Рядків на сторінці
+            <select value={pageSize} onChange={(e) => { setPageSize(Number(e.target.value)); setPage(0); }}>
+              {PAGE_SIZES.map((n) => <option key={n}>{n}</option>)}
+            </select>
+          </label>
+          <div className="pager-buttons">
+            <button className="btn" disabled={current === 0} onClick={() => setPage(0)}>Перша</button>
+            <button className="btn" disabled={current === 0} onClick={() => setPage(current - 1)}>Назад</button>
+            <span>Сторінка {current + 1} з {pages}</span>
+            <button className="btn" disabled={current >= pages - 1} onClick={() => setPage(current + 1)}>Далі</button>
+            <button className="btn" disabled={current >= pages - 1} onClick={() => setPage(pages - 1)}>Остання</button>
+          </div>
+        </nav>
+        </>
       )}
 
       {open && (

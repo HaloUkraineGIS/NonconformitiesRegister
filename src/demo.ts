@@ -13,7 +13,7 @@ const texts = [
   'Журнал інструктажів заповнений не в повному обсязі.',
 ];
 
-const rows: Row[] = Array.from({ length: 24 }, (_, i) => {
+const rows: Row[] = Array.from({ length: 60 }, (_, i) => {
   const day = String((i % 27) + 1).padStart(2, '0');
   const month = String((i % 12) + 1).padStart(2, '0');
   const person = staff[i % staff.length];

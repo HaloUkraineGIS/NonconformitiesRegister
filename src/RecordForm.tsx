@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import type { Api } from './api';
+import Combobox from './Combobox';
 import Modal from './Modal';
 import { AUTHORITIES, RESULTS, SEVERITIES, todayIso, type Entry, type Row, type Staff } from './types';
 
@@ -46,10 +47,6 @@ export default function RecordForm({ api, row, staff, staffError, usedCodes, onC
     return values;
   });
   const [entry, setEntry] = useState(initial);
-  const [names, setNames] = useState({
-    responsible: initial.corrective_action_resp_nm,
-    assessor: initial.effectiveness_assessed_nm,
-  });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
@@ -62,28 +59,22 @@ export default function RecordForm({ api, row, staff, staffError, usedCodes, onC
 
   function person(
     label: string,
-    field: 'responsible' | 'assessor',
     codeKey: 'corrective_action_responsible' | 'effectiveness_assessed_by',
     nameKey: 'corrective_action_resp_nm' | 'effectiveness_assessed_nm',
   ) {
     return (
-      <label>
-        {label}
-        <input
-          list="staff"
-          required
-          autoComplete="off"
-          placeholder="Почніть вводити прізвище"
-          value={names[field]}
-          onChange={(e) => {
-            const typed = e.target.value;
-            const found = staff.find((s) => s.label === typed);
-            e.target.setCustomValidity(found ? '' : 'Оберіть особу зі списку');
-            setNames((n) => ({ ...n, [field]: typed }));
-            setEntry((v) => ({ ...v, [codeKey]: found?.code ?? '', [nameKey]: found?.name ?? '' }));
-          }}
-        />
-      </label>
+      <Combobox
+        label={label}
+        required
+        placeholder="Почніть вводити прізвище"
+        options={staff.map((s) => ({ value: s.code, label: s.label }))}
+        value={entry[codeKey]}
+        fallback={initial[nameKey]}
+        onChange={(code) => {
+          const found = staff.find((s) => s.code === code);
+          setEntry((v) => ({ ...v, [codeKey]: found?.code ?? '', [nameKey]: found?.name ?? '' }));
+        }}
+      />
     );
   }
 
@@ -115,9 +106,6 @@ export default function RecordForm({ api, row, staff, staffError, usedCodes, onC
   return (
     <Modal title={row ? `Редагування ${initial.nonconformity_code}` : 'Новий запис'} onClose={close}>
       <form onSubmit={submit}>
-        <datalist id="staff">
-          {staff.map((s) => <option key={s.code} value={s.label} />)}
-        </datalist>
         {staffError && <p className="alert">Список працівників з порталу недоступний, показано осіб із наявних записів. {staffError}</p>}
 
         <fieldset>
@@ -171,7 +159,7 @@ export default function RecordForm({ api, row, staff, staffError, usedCodes, onC
             Дата впровадження
             <input type="date" {...bind('corrective_action_date')} />
           </label>
-          {person('Відповідальна особа', 'responsible', 'corrective_action_responsible', 'corrective_action_resp_nm')}
+          {person('Відповідальна особа', 'corrective_action_responsible', 'corrective_action_resp_nm')}
         </fieldset>
 
         <fieldset>
@@ -180,7 +168,7 @@ export default function RecordForm({ api, row, staff, staffError, usedCodes, onC
             Дата оцінки
             <input type="date" {...bind('effectiveness_assessment_date')} />
           </label>
-          {person('Хто оцінив ефективність', 'assessor', 'effectiveness_assessed_by', 'effectiveness_assessed_nm')}
+          {person('Хто оцінив ефективність', 'effectiveness_assessed_by', 'effectiveness_assessed_nm')}
           <div className="choice wide" role="radiogroup" aria-label="Результат">
             <span>Результат впровадження</span>
             {RESULTS.map((s) => (
