@@ -10,7 +10,7 @@
   },
   "dependencies": {
     "@esri/arcgis-rest-request": "^5.1.0",
-    "@fontsource-variable/onest": "^5.3.2",
+    "@fontsource-variable/geist": "^5.3.1",
     "exceljs": "^4.4.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
