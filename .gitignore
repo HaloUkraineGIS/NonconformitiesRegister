@@ -1,0 +1,7 @@
+node_modules/
+dist/
+# вихідні матеріали: форма Survey123 та оригінал шаблону не публікуються
+/*.xlsx
+*.csv
+.env*
+token.txt

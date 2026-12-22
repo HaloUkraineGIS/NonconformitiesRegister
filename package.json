@@ -1,0 +1,26 @@
+{
+  "name": "nonconformities-register",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@esri/arcgis-rest-request": "^5.1.0",
+    "@fontsource-variable/onest": "^5.3.2",
+    "exceljs": "^4.4.0",
+    "jszip": "^3.10.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "typescript": "~5.9",
+    "vite": "^8.4.5"
+  }
+}
